@@ -1,0 +1,9 @@
+.DS_Store
+node_modules/
+dist/
+build/
+target/
+*.blend1
+# VITURE SDK はライセンス上公開できない（2.1.6）ので入れない
+bridge/vendor/
+bridge/logs/

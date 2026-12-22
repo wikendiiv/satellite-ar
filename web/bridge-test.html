@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>posebridge テスト</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #111; color: #ddd; font: 14px/1.5 ui-monospace, Menlo, monospace; }
+  main { display: grid; grid-template-columns: 360px 1fr; gap: 16px; padding: 16px; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  dl { display: grid; grid-template-columns: 9em 1fr; margin: 0; }
+  dt { color: #888; }
+  dd { margin: 0; }
+  .ok { color: #6c6; } .warn { color: #e93; } .bad { color: #e55; }
+  canvas { background: #000; width: 100%; height: calc(100vh - 32px); }
+  .row { margin-top: 12px; display: flex; gap: 8px; align-items: center; }
+  input { width: 5em; background: #222; color: #ddd; border: 1px solid #444; }
+  button { background: #333; color: #ddd; border: 1px solid #555; padding: 2px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>posebridge テスト</h1>
+    <dl>
+      <dt>接続</dt><dd id="conn">-</dd>
+      <dt>機器</dt><dd id="dev">-</dd>
+      <dt>受信</dt><dd id="rate">-</dd>
+      <dt>状態</dt><dd id="status">-</dd>
+      <dt>位置 cm</dt><dd id="pos">-</dd>
+      <dt>yaw/pitch/roll</dt><dd id="ypr">-</dd>
+      <dt>受信時の古さ</dt><dd id="age">-</dd>
+      <dt>描画時の古さ</dt><dd id="rage">-</dd>
+      <dt>時計合わせ</dt><dd id="sync">-</dd>
+    </dl>
+    <div class="row">先読み <input id="predict" type="number" min="0" max="100" step="1" value="0"> ms <button id="apply">反映</button></div>
+    <div class="row"><button id="recenter">原点を合わせ直す</button></div>
+    <p style="color:#888">上から見た図。1 マス 10cm。矢印が向き、右の棒が高さ。</p>
+  </section>
+  <canvas id="view"></canvas>
+</main>
+<script>
+const port = new URLSearchParams(location.search).get("port") || "8765";
+const $ = (id) => document.getElementById(id);
+const pct = (xs, p) => { if (!xs.length) return NaN; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.round(p / 100 * (s.length - 1)))]; };
+const f = (x, d = 1) => Number.isFinite(x) ? x.toFixed(d) : "-";
+
+let ws, latest = null, arrivals = [], recvAges = [], renderAges = [];
+const pongs = []; // { rtt, offset }。offset は「ブリッジの秒 − performance.now() の秒」
+const bestOffset = () => pongs.reduce((b, p) => (p.rtt < b.rtt ? p : b), { rtt: Infinity, offset: NaN });
+
+function connect() {
+  ws = new WebSocket(`ws://127.0.0.1:${port}/`);
+  $("conn").textContent = "接続中…";
+  ws.onopen = () => { $("conn").innerHTML = '<span class="ok">接続</span>'; };
+  ws.onclose = () => { $("conn").innerHTML = '<span class="bad">切断（2 秒後に再接続）</span>'; setTimeout(connect, 2000); };
+  ws.onmessage = (e) => {
+    const at = performance.now();
+    const m = JSON.parse(e.data);
+    if (m.type === "pose") {
+      latest = m;
+      arrivals.push(at);
+      const b = bestOffset();
+      if (Number.isFinite(b.offset)) recvAges.push((at / 1000 + b.offset - m.t) * 1000);
+    } else if (m.type === "pong") {
+      pongs.push({ rtt: at - m.id, offset: m.t - (m.id + (at - m.id) / 2) / 1000 });
+      if (pongs.length > 40) pongs.shift();
+    } else if (m.type === "device") {
+      $("dev").textContent = m.state === "connected" ? `${m.device} ${m.firmware}` : "グラスを探している";
+    }
+  };
+}
+connect();
+setInterval(() => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: "ping", id: performance.now() })); }, 250);
+$("apply").onclick = () => ws.send(JSON.stringify({ type: "predict", seconds: Number($("predict").value) / 1000 }));
+$("recenter").onclick = () => ws.send(JSON.stringify({ type: "recenter" }));
+
+// Three.js の Euler 'YXZ' と同じ分解
+function ypr([x, y, z, w]) {
+  const m13 = 2 * (x * z + w * y), m33 = 1 - 2 * (x * x + y * y);
+  const m21 = 2 * (x * y + w * z), m22 = 1 - 2 * (x * x + z * z), m23 = 2 * (y * z - w * x);
+  const d = 180 / Math.PI;
+  return [Math.atan2(m13, m33) * d, Math.asin(Math.max(-1, Math.min(1, -m23))) * d, Math.atan2(m21, m22) * d];
+}
+// 前方（-Z）を quaternion で回した向き
+function forward([x, y, z, w]) {
+  return [-2 * (x * z + w * y), -2 * (y * z - w * x), -(1 - 2 * (x * x + y * y))];
+}
+
+const cv = $("view"), ctx = cv.getContext("2d");
+function draw() {
+  const now = performance.now();
+  if (cv.width !== cv.clientWidth * devicePixelRatio) { cv.width = cv.clientWidth * devicePixelRatio; cv.height = cv.clientHeight * devicePixelRatio; }
+  const W = cv.width, H = cv.height, s = Math.min(W, H) / 1.2; // 1.2m を画面に収める
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#222"; ctx.lineWidth = 1;
+  for (let g = -0.6; g <= 0.6001; g += 0.1) {
+    ctx.beginPath(); ctx.moveTo(W / 2 + g * s, 0); ctx.lineTo(W / 2 + g * s, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, H / 2 + g * s); ctx.lineTo(W, H / 2 + g * s); ctx.stroke();
+  }
+  if (latest) {
+    const b = bestOffset();
+    if (Number.isFinite(b.offset)) renderAges.push((now / 1000 + b.offset - latest.t) * 1000);
+    const [x, y, z] = latest.position, fw = forward(latest.quaternion);
+    const px = W / 2 + x * s, pz = H / 2 + z * s, n = Math.hypot(fw[0], fw[2]) || 1;
+    ctx.strokeStyle = latest.status === 0 ? "#6c6" : "#e93"; ctx.lineWidth = 3 * devicePixelRatio;
+    ctx.beginPath(); ctx.moveTo(px, pz); ctx.lineTo(px + fw[0] / n * 60 * devicePixelRatio, pz + fw[2] / n * 60 * devicePixelRatio); ctx.stroke();
+    ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(px, pz, 6 * devicePixelRatio, 0, 7); ctx.fill();
+    ctx.fillRect(W - 30 * devicePixelRatio, H / 2 - y * s, 20 * devicePixelRatio, 3 * devicePixelRatio);
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+setInterval(() => {
+  const now = performance.now();
+  arrivals = arrivals.filter((t) => now - t < 1000);
+  recvAges = recvAges.slice(-500); renderAges = renderAges.slice(-500);
+  $("rate").textContent = `${arrivals.length} Hz`;
+  if (latest) {
+    $("status").innerHTML = latest.status === 0 ? '<span class="ok">安定</span>' : '<span class="warn">不安定</span>';
+    $("pos").textContent = latest.position.map((v) => f(v * 100)).join(", ");
+    $("ypr").textContent = ypr(latest.quaternion).map((v) => f(v)).join(" / ") + "°";
+  }
+  $("age").textContent = `中央値 ${f(pct(recvAges, 50), 2)} ms、95% ${f(pct(recvAges, 95), 2)} ms`;
+  $("rage").textContent = `中央値 ${f(pct(renderAges, 50), 2)} ms、95% ${f(pct(renderAges, 95), 2)} ms`;
+  const b = bestOffset();
+  $("sync").textContent = `往復 ${f(b.rtt, 3)} ms`;
+}, 500);
+</script>
+</body>
+</html>

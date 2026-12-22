@@ -1,0 +1,48 @@
+# satellite-ar — 人工衛星AR（図鑑EX 第1弾：ISS）
+
+ISS を実際の姿勢と太陽電池パネル角で動かし、VITURE Luma Ultra に枠なし・立体視で重ねて表示する。
+技術選定の詳細は [docs/tech-selection.md](docs/tech-selection.md)。
+
+## 構成
+
+```
+VITURE Glasses SDK ─USB─→ bridge/（常駐・WebSocket）─ws://localhost─→ web/（Three.js・SBS）→ Luma Ultra
+CelesTrak / ISS テレメトリ（Lightstreamer）───────────────────────────→ web/
+```
+
+| フォルダ | 中身 |
+|---|---|
+| `bridge/` | SDK で頭の姿勢（6DoF）を読み、WebSocket で流す常駐プロセス（C か Rust） |
+| `web/` | Three.js の描画、テレメトリ購読、SGP4 計算 |
+| `model/` | ISS モデルの元データ（Blender）と書き出した glTF |
+| `docs/` | 設計・技術選定 |
+| `notes/` | 計測ログ、調査メモ |
+
+## 姿勢メッセージ（bridge → web）
+
+```json
+{ "type": "pose", "t": 0, "position": [0, 0, 0], "quaternion": [0, 0, 0, 1], "status": 0, "predict": 0 }
+```
+
+- 最初の形 `{ t, position, quaternion }` に `type`・`status`・`predict` を足した。詳しくは [docs/bridge-design.md](docs/bridge-design.md)。
+
+## 動かし方（bridge/）
+
+```sh
+cd bridge && make        # posecap（記録）と posebridge（ブリッジ）をビルド
+make test                # グラスなしで WebSocket まわりを試験
+./build/posebridge       # 姿勢を ws://127.0.0.1:8765 で流す（--fake でグラスなし）
+python3 -m http.server 8000 -b 127.0.0.1 -d ../web   # → http://127.0.0.1:8000/bridge-test.html
+```
+
+- posecap と posebridge は同時に使えない（どちらもグラスを開くため）。
+- ブリッジを動かしたまま記録するときは `node tools/ws-record.mjs`、遅れを測るときは `node tools/ws-probe.mjs`。
+
+## 進め方
+
+- [ ] 1. SDK の検証：ブリッジの雛形、姿勢ログでブレとズレを計測（グラスのみ）→ 手順と結果は [notes/step1-measurement.md](notes/step1-measurement.md)（ブリッジと計測 A は済み、B〜F が残り）
+- [ ] 2. テレメトリの確認：ブラウザで ISS のクォータニオンとパネル角を表示（グラス不要）
+- [ ] 3. モデル：NASA の ISS モデルを関節ごとに分けて glTF に
+- [ ] 4. 統合：テレメトリ連動の ISS を平面の画面で表示
+- [ ] 5. AR 化：ブリッジの姿勢をつなぎ、SBS で立体視
+- [ ] 6. 空モード：北の向きのキャリブレーションと SGP4 による配置

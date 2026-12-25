@@ -30,5 +30,8 @@ int carina_open(carina_t* c, int pid, bool six_dof, XRPoseCallback pose_cb, XRVS
 
 void carina_close(carina_t* c);
 
+// SDK は先読みを 50 ms ほどで頭打ちにする。先読みされるのは向きだけで、位置は読んだ時点の値（計測 D）。
+#define CARINA_PREDICT_MAX_S 0.05
+
 // predict_s は秒。SDK に渡す単位への変換はこの関数の中だけで行う。
 int carina_get_pose(carina_t* c, float pose[7], double predict_s, int* status);

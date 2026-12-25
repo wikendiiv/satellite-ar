@@ -86,6 +86,8 @@ static void on_sdk_log(int level, const char* tag, const char* msg)
 // ズレの計測では「出発点」と「戻った時点」の姿勢を比べるので、その瞬間を記録する。
 
 static _Atomic int g_mark;
+// 不安定な間の位置は SDK が出す決まった値で、ズレの基準にならない。印を押した時点で気づけるようにする。
+static _Atomic int g_pose_ok;
 static FILE* g_marks;
 static pthread_mutex_t g_marks_mtx = PTHREAD_MUTEX_INITIALIZER;
 
@@ -104,7 +106,10 @@ static void* mark_thread(void* arg)
             fflush(g_marks);
         }
         pthread_mutex_unlock(&g_marks_mtx);
-        fprintf(stderr, "\n== 印 %d %s\n", n, line);
+        if (atomic_load(&g_pose_ok))
+            fprintf(stderr, "== 印 %d %s\n", n, line);
+        else
+            fprintf(stderr, "== 印 %d %s ※いまは「不安定」。この印は基準に使えない。「安定」になってから押し直す\n", n, line);
     }
     return NULL;
 }
@@ -246,19 +251,22 @@ int main(int argc, char** argv)
     pthread_create(&mt, NULL, mark_thread, NULL);
     pthread_detach(mt);
 
-    fprintf(stderr, "記録先: %s\n表示モード: 0x%02X  ファーム: %s\nEnter で印、Ctrl-C で終了。\n", dir, display_mode,
-            fw);
+    fprintf(stderr,
+            "記録先: %s\n表示モード: 0x%02X  ファーム: %s\nEnter で印、Ctrl-C で終了。\n"
+            "1秒ごとの表示: 状態 / VIO の頻度 / 位置 cm（x 右, y 上, z 後ろ）/ 向き 度（yaw, pitch, roll）\n",
+            dir, display_mode, fw);
 
     const double period = 1.0 / hz;
     double t0 = now_s(), next = t0, last_report = t0;
-    uint64_t polls = 0, polls_at_report = 0, unstable = 0, errors = 0;
-    uint64_t vio_at = 0, imu_at = 0, vsync_at = 0;
+    uint64_t polls = 0, unstable = 0, errors = 0;
+    uint64_t vio_at = 0;
     float p[7] = {0}, q[7] = {0};
 
     while (!g_stop) {
         double t = now_s();
         int st = 1;
         int prc = xr_device_provider_get_gl_pose_carina(h, p, 0.0, &st);
+        atomic_store(&g_pose_ok, prc == VITURE_GLASSES_SUCCESS && st == 0);
         fprintf(poll, "%.6f,%d,%d,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%d", t, prc, st, p[0], p[1], p[2], p[3], p[4],
                 p[5], p[6], atomic_load(&g_mark));
         if (use_predict) {
@@ -279,20 +287,17 @@ int main(int argc, char** argv)
 
         if (t - last_report >= 1.0) {
             double dt = t - last_report;
-            uint64_t nv = atomic_load(&g_vio.total), ni = atomic_load(&g_imu.total), ns = atomic_load(&g_vsync.total);
+            uint64_t nv = atomic_load(&g_vio.total);
             double yaw, pitch, roll;
             quat_to_ypr_deg(p, &yaw, &pitch, &roll);
             uint64_t drops = atomic_load(&g_vio.dropped) + atomic_load(&g_imu.dropped) + atomic_load(&g_vsync.dropped);
-            fprintf(stderr,
-                    "\r[%5.0fs] 読取 %3.0fHz  VIO %3.0fHz  IMU %4.0fHz  VSync %3.0fHz  %s  位置(cm) %+6.1f %+6.1f %+6.1f  "
-                    "向き yaw %+6.1f pitch %+5.1f roll %+5.1f  欠落 %llu  ",
-                    t - t0, (polls - polls_at_report) / dt, (nv - vio_at) / dt, (ni - imu_at) / dt,
-                    (ns - vsync_at) / dt, prc != 0 ? "エラー" : (st == 0 ? "安定  " : "不安定"), p[0] * 100,
-                    p[1] * 100, p[2] * 100, yaw, pitch, roll, (unsigned long long)drops);
-            polls_at_report = polls;
+            char drop_note[32] = "";
+            if (drops) snprintf(drop_note, sizeof drop_note, " 欠落%llu", (unsigned long long)drops);
+            // \r で同じ行を上書きすると、端末の幅を超えた行が折り返して崩れる。1秒ごとに改行する。
+            fprintf(stderr, "[%3.0fs] %s VIO%3.0fHz 位置 %+6.1f %+6.1f %+6.1f 向き %+6.1f %+5.1f %+6.1f%s\n",
+                    t - t0, prc != 0 ? "エラー" : (st == 0 ? "安定  " : "不安定"), (nv - vio_at) / dt, p[0] * 100,
+                    p[1] * 100, p[2] * 100, yaw, pitch, roll, drop_note);
             vio_at = nv;
-            imu_at = ni;
-            vsync_at = ns;
             last_report = t;
             fflush(poll);
         }
@@ -308,8 +313,8 @@ int main(int argc, char** argv)
         }
     }
 
-    carina_close(&dev);
-
+    // SDK の終了処理の中で落ちることがある（監視スレッドが、閉じた USB を読みに行く。2026-12-23 に 1 回）。
+    // 記録を失わないよう、こちらのファイルを先に閉じてから SDK を閉じる。閉じたあとのコールバックはリングに溜まるだけ。
     ring_drain(&g_vio, vio, 7);
     ring_drain(&g_imu, imu, 6);
     ring_drain(&g_vsync, vsync, 0);
@@ -321,10 +326,12 @@ int main(int argc, char** argv)
     fclose(g_marks);
     g_marks = NULL;
     pthread_mutex_unlock(&g_marks_mtx);
-    xr_device_provider_set_log_hook(NULL);
-    if (g_sdk_log) fclose(g_sdk_log);
-
+    if (g_sdk_log) fflush(g_sdk_log);
     fprintf(stderr, "\n終了: 読取 %llu 回（エラー %llu、不安定 %llu）\n記録先: %s\n", (unsigned long long)polls,
             (unsigned long long)errors, (unsigned long long)unstable, dir);
+
+    carina_close(&dev);
+    xr_device_provider_set_log_hook(NULL);
+    if (g_sdk_log) fclose(g_sdk_log);
     return 0;
 }

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>計測 E の図</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  /* マウスの矢印が写ると、点と見分けにくくなる */
+  :fullscreen, :fullscreen body { cursor: none; }
+  .dot { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: #fff; }
+  #hint { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); color: #777; font: 16px sans-serif; cursor: pointer; }
+  :fullscreen #hint { display: none; }
+  /* 解析のしきい値（明るさ 128）に届かない暗さにして、点と取り違えないようにする */
+  #clock { position: absolute; left: 0; right: 0; bottom: 3%; text-align: center; color: #555; font: 20px sans-serif; }
+</style>
+</head>
+<body>
+<!-- グラスに映った画像の中で、点の重心を追う。中央と四隅の 5 点あれば、ずれのほかに回転と大きさも分けられる。
+     四隅の点を内側に寄せておくのは、SpaceWalker の画面を大きくしていても、グラスの視野から外れないようにするため。 -->
+<div class="dot" style="left:50%; top:50%"></div>
+<div class="dot" style="left:25%; top:25%"></div>
+<div class="dot" style="left:75%; top:25%"></div>
+<div class="dot" style="left:25%; top:75%"></div>
+<div class="dot" style="left:75%; top:75%"></div>
+<div id="hint">クリックで全画面（Esc で戻る）</div>
+<div id="clock"></div>
+<script>
+  // 全画面の間はターミナルが隠れるので、段取り（notes/step1-measurement.md の E）をこの画面に出す。
+  const clock = document.getElementById("clock");
+  const phase = s => s < 30 ? "台に置いたまま" : s < 150 ? "かけて歩く（2:30 までに台へ戻す）" : s < 210 ? "台に置いたまま" : "終わり（Esc → ターミナルで Ctrl-C）";
+  let t0 = null;
+  document.addEventListener("click", () => document.documentElement.requestFullscreen());
+  document.addEventListener("fullscreenchange", () => {
+    t0 = document.fullscreenElement ? performance.now() : null;
+    clock.textContent = "";
+  });
+  setInterval(() => {
+    if (t0 === null) return;
+    const s = Math.floor((performance.now() - t0) / 1000);
+    clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}　${phase(s)}`;
+  }, 200);
+</script>
+</body>
+</html>

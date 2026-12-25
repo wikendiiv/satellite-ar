@@ -4,11 +4,16 @@ CFLAGS  := -std=c11 -O2 -Wall -Wextra -I$(VENDOR)/include
 LDFLAGS := -L$(VENDOR)/aarch64 -lglasses -framework IOKit -framework CoreFoundation \
            -Wl,-rpath,@executable_path/../$(VENDOR)/aarch64
 
-all: build/posecap build/posebridge
+all: build/posecap build/posebridge build/blobs
 
 build/%: %.c carina.c carina.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) -o $@ $< carina.c $(LDFLAGS)
+
+# 計測 E の解析用。グラスに映った映像から点を探すだけなので、SDK はつながない。
+build/blobs: tools/blobs.c
+	@mkdir -p build
+	$(CC) -std=c11 -O2 -Wall -Wextra -o $@ $< -framework CoreGraphics -framework ImageIO -framework CoreFoundation
 
 # グラスなし（--fake）でブリッジの WebSocket まわりを確かめる。
 test: build/posebridge

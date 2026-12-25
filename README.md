@@ -40,7 +40,7 @@ python3 -m http.server 8000 -b 127.0.0.1 -d ../web   # → http://127.0.0.1:8000
 
 ## 進め方
 
-- [ ] 1. SDK の検証：ブリッジの雛形、姿勢ログでブレとズレを計測（グラスのみ）→ 手順と結果は [notes/step1-measurement.md](notes/step1-measurement.md)（ブリッジと計測 A は済み、B〜F が残り）
+- [x] 1. SDK の検証：ブリッジの雛形、姿勢ログでブレとズレを計測（グラスのみ）→ 手順と結果は [notes/step1-measurement.md](notes/step1-measurement.md)
 - [ ] 2. テレメトリの確認：ブラウザで ISS のクォータニオンとパネル角を表示（グラス不要）
 - [ ] 3. モデル：NASA の ISS モデルを関節ごとに分けて glTF に
 - [ ] 4. 統合：テレメトリ連動の ISS を平面の画面で表示

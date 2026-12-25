@@ -14,7 +14,8 @@ const char* GetVersionString(void);
 
 #define VITURE_VID 0x35CA
 
-// ヘッダーは「秒」、説明ページの例はナノ秒に見える。計測 D で確定したら、ここだけ直す。
+// 単位は秒（ヘッダーの記載どおり）。計測 D で、0.016 を渡すと 16.5 ms 先の向きになった。
+// 説明ページの例の 16e6 は、上限（CARINA_PREDICT_MAX_S）で頭打ちになるだけ。
 #define PREDICT_UNITS_PER_SECOND 1.0
 
 double carina_now(void) { return (double)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-9; }

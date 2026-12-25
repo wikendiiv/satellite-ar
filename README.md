@@ -38,10 +38,18 @@ python3 -m http.server 8000 -b 127.0.0.1 -d ../web   # → http://127.0.0.1:8000
 - posecap と posebridge は同時に使えない（どちらもグラスを開くため）。
 - ブリッジを動かしたまま記録するときは `node tools/ws-record.mjs`、遅れを測るときは `node tools/ws-probe.mjs`。
 
+## 動かし方（web/）
+
+```sh
+cd web && npm install    # 初回だけ（Lightstreamer のクライアント）
+npm run serve            # → http://127.0.0.1:8000/telemetry.html（ISS テレメトリ）
+npm test                 # データ層の試験（配信にはつながない）
+```
+
 ## 進め方
 
 - [x] 1. SDK の検証：ブリッジの雛形、姿勢ログでブレとズレを計測（グラスのみ）→ 手順と結果は [notes/step1-measurement.md](notes/step1-measurement.md)
-- [ ] 2. テレメトリの確認：ブラウザで ISS のクォータニオンとパネル角を表示（グラス不要）
+- [x] 2. テレメトリの確認：ブラウザで ISS のクォータニオンとパネル角を表示（グラス不要）→ [notes/step2-telemetry.md](notes/step2-telemetry.md)（ISS の配信が止まっていたので、実データの確認は戻ってから。止まっている間は近似で動く）
 - [ ] 3. モデル：NASA の ISS モデルを関節ごとに分けて glTF に
 - [ ] 4. 統合：テレメトリ連動の ISS を平面の画面で表示
 - [ ] 5. AR 化：ブリッジの姿勢をつなぎ、SBS で立体視

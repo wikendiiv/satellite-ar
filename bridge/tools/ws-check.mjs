@@ -272,6 +272,14 @@ const errs = bPoses
   .filter((e) => e !== null);
 check("先読みした姿勢が 50ms 後の姿勢と合う", errs.length > 10 && Math.max(...errs) < 0.0005, `最大 ${(Math.max(...errs) * 1000).toFixed(3)} mm, ${errs.length} 点`);
 
+// SDK は先読みを 50 ms ほどで頭打ちにする（計測 D）。いったん別の値にしてから大きい値を送り、上限で切れるのを見る。
+B.ws.send(JSON.stringify({ type: "predict", seconds: 0.01 }));
+await sleep(100);
+B.ws.send(JSON.stringify({ type: "predict", seconds: 0.2 }));
+await sleep(200);
+const capped = B.msgs.slice(-20).filter((x) => x.m.type === "pose").map((x) => x.m);
+check("predict は 0.05 秒で頭打ち", capped.length > 0 && capped.every((p) => Math.abs(p.predict - 0.05) < 1e-6), capped[0] ? `predict ${capped[0].predict}` : "");
+
 A.ws.send(JSON.stringify({ type: "ping", id: 12345.678 }));
 await sleep(100);
 const pong = A.msgs.find((x) => x.m.type === "pong")?.m;

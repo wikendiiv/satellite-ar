@@ -541,7 +541,8 @@ static void handle_text(client_t* c, const char* msg, size_t len)
         ws_text(c, buf);
     } else if (!strcmp(type, "predict")) {
         double sec;
-        if (json_num(s, "seconds", &sec)) c->predict = sec < 0 ? 0 : (sec > 0.1 ? 0.1 : sec);
+        // 上限を超えた値をそのまま返すと、送る predict が実際の先読みと食い違う。
+        if (json_num(s, "seconds", &sec)) c->predict = sec < 0 ? 0 : (sec > CARINA_PREDICT_MAX_S ? CARINA_PREDICT_MAX_S : sec);
     } else if (!strcmp(type, "recenter")) {
         recenter();
     }

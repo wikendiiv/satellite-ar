@@ -13,3 +13,6 @@ model/source/
 
 # VITURE SDK の使い方のメモ。SDK の宣言や定数を含むので、手元だけに置く
 notes/viture-sdk.md
+
+# 観測する場所（個人の情報なので手元だけ）
+web/local-config.js

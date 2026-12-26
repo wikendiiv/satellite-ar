@@ -4,7 +4,7 @@ CFLAGS  := -std=c11 -O2 -Wall -Wextra -I$(VENDOR)/include
 LDFLAGS := -L$(VENDOR)/aarch64 -lglasses -framework IOKit -framework CoreFoundation \
            -Wl,-rpath,@executable_path/../$(VENDOR)/aarch64
 
-all: build/posecap build/posebridge build/blobs
+all: build/posecap build/posebridge build/dispmode build/blobs
 
 build/%: %.c carina.c carina.h
 	@mkdir -p build

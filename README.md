@@ -32,6 +32,7 @@ CelesTrak / ISS テレメトリ（Lightstreamer）──────────
 cd bridge && make        # posecap（記録）と posebridge（ブリッジ）をビルド
 make test                # グラスなしで WebSocket まわりを試験
 ./build/posebridge       # 姿勢を ws://127.0.0.1:8765 で流す（--fake でグラスなし）
+./build/dispmode 3d90    # グラスを 3840×1200@90 の立体視モードに（2d で戻す。ブリッジの起動前に使う）
 python3 -m http.server 8000 -b 127.0.0.1 -d ../web   # → http://127.0.0.1:8000/bridge-test.html
 ```
 
@@ -45,6 +46,7 @@ cd web && npm install    # 初回だけ（Lightstreamer のクライアント）
 npm run serve            # → http://127.0.0.1:8000/telemetry.html（ISS テレメトリ）
                          #   http://127.0.0.1:8000/model.html（ISS モデルと関節）
                          #   http://127.0.0.1:8000/iss.html（テレメトリ連動の ISS）
+                         #   http://127.0.0.1:8000/ar.html（グラス用。左右の目を横に並べて描く）
 npm test                 # データ層の試験（配信にはつながない）
 ```
 

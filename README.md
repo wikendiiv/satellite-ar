@@ -42,11 +42,13 @@ python3 -m http.server 8000 -b 127.0.0.1 -d ../web   # → http://127.0.0.1:8000
 ## 動かし方（web/）
 
 ```sh
-cd web && npm install    # 初回だけ（Lightstreamer のクライアント）
+cd web && npm install    # 初回だけ（Lightstreamer のクライアント、three.js、satellite.js）
+cp local-config.example.js local-config.js   # 空モードで使う場所（git に入らない）
 npm run serve            # → http://127.0.0.1:8000/telemetry.html（ISS テレメトリ）
                          #   http://127.0.0.1:8000/model.html（ISS モデルと関節）
                          #   http://127.0.0.1:8000/iss.html（テレメトリ連動の ISS）
                          #   http://127.0.0.1:8000/ar.html（グラス用。左右の目を横に並べて描く）
+                         #   http://127.0.0.1:8000/sky.html（空モード。ブリッジは --dof 3 で起動）
 npm test                 # データ層の試験（配信にはつながない）
 ```
 

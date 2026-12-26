@@ -26,7 +26,9 @@ export async function loadIssModel(url = MODEL_URL, { merge = false } = {}) {
     if (j) j.obj.quaternion.copy(j.base).multiply(q.setFromAxisAngle(j.axis, THREE.MathUtils.degToRad(deg)));
   };
   const merged = merge ? mergeRigid(scene, new Set(Object.values(joints).map((j) => j.obj))) : null;
-  return { scene, joints, missing, triangles, setJoint, merged };
+  // 分解表示で、glTF のノードと、そのノードの形を描く中身とを見分けるのに使う
+  const isNode = (o) => gltf.parser.associations.get(o)?.nodes !== undefined;
+  return { scene, joints, missing, triangles, setJoint, merged, isNode };
 }
 
 // 一緒に動く部品（同じ関節の下）で、材質が同じものを 1 つにまとめる。

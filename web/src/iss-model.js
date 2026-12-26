@@ -2,11 +2,12 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { MODEL_JOINTS } from "./iss/model-joints.js";
 
 export const MODEL_URL = "./model/iss.glb";
 
-export async function loadIssModel(url = MODEL_URL) {
+export async function loadIssModel(url = MODEL_URL, { merge = false } = {}) {
   const draco = new DRACOLoader().setDecoderPath("./node_modules/three/examples/jsm/libs/draco/");
   const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(url);
   const scene = gltf.scene;
@@ -24,5 +25,51 @@ export async function loadIssModel(url = MODEL_URL) {
     const j = joints[key];
     if (j) j.obj.quaternion.copy(j.base).multiply(q.setFromAxisAngle(j.axis, THREE.MathUtils.degToRad(deg)));
   };
-  return { scene, joints, missing, triangles, setJoint };
+  const merged = merge ? mergeRigid(scene, new Set(Object.values(joints).map((j) => j.obj))) : null;
+  return { scene, joints, missing, triangles, setJoint, merged };
+}
+
+// 一緒に動く部品（同じ関節の下）で、材質が同じものを 1 つにまとめる。
+// 部品が 800 以上あり、左右の目で 2600 回ほど描く指示を出すと、それだけで 1 枚 12 ms かかったため。
+// 部品の名前は消えるので、分解して見せる表示では使わない。
+export function mergeRigid(root, anchors) {
+  root.updateMatrixWorld(true);
+  const buckets = new Map();
+  const inv = new THREE.Matrix4(), rel = new THREE.Matrix4();
+  root.traverse((o) => {
+    // 関節の部品そのものや、下に部品を持つものを外すと、その下がまるごと消えるので触らない
+    if (!o.isMesh || anchors.has(o) || o.children.length) return;
+    let a = o.parent;
+    while (a && a !== root && !anchors.has(a)) a = a.parent;
+    a = a ?? root;
+    const g = o.geometry;
+    const key = [a.uuid, o.material.uuid, Object.keys(g.attributes).sort().join(","), g.index ? "i" : "n"].join("|");
+    if (!buckets.has(key)) buckets.set(key, { anchor: a, material: o.material, meshes: [] });
+    buckets.get(key).meshes.push(o);
+  });
+  let before = 0, after = 0;
+  for (const b of buckets.values()) {
+    before += b.meshes.length;
+    if (b.meshes.length < 2) { after++; continue; }
+    inv.copy(b.anchor.matrixWorld).invert();
+    const geoms = b.meshes.map((m) => {
+      const g = m.geometry.clone();
+      rel.multiplyMatrices(inv, m.matrixWorld);
+      g.applyMatrix4(rel);
+      // 鏡に映した部品は、焼き込むと面の表裏が逆になるので並びを戻す
+      if (rel.determinant() < 0 && g.index) {
+        const ix = g.index.array;
+        for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
+      }
+      return g;
+    });
+    const mg = mergeGeometries(geoms, false);
+    if (!mg) { after += b.meshes.length; continue; }
+    const mesh = new THREE.Mesh(mg, b.material);
+    b.anchor.add(mesh);
+    for (const m of b.meshes) { m.removeFromParent(); m.geometry.dispose(); }
+    for (const g of geoms) g.dispose();
+    after++;
+  }
+  return { before, after };
 }

@@ -30,8 +30,20 @@ function row(b, x, y) {
   return `<g data-label="${b.id}"><text x="${x}" y="${y}" class="ph-key">${b.key}</text><text x="${x}" y="${y + 22}" class="ph-act">${b.model}</text>${list}</g>`;
 }
 
-export function padHelpSvg() {
-  const labels = BINDINGS.map((b) => {
+// グラスでは画像にして板に貼るので、見た目の指定も図の中に持つ
+const CSS = `
+  .ph-svg { font-family: system-ui, "Hiragino Sans", sans-serif; }
+  .ph-pad > *, .ph-pad [data-b] { fill: #1b2740; stroke: #5b73a0; stroke-width: 2; } .ph-pad .ph-body { fill: #131c30; } .ph-pad .ph-well { fill: #0b111e; }
+  .ph-pad [data-b] circle { fill: inherit; stroke: inherit; } .ph-pad [data-b] text.ph-sym { stroke: none; fill: #cfe0ff; font-size: 16px; text-anchor: middle; }
+  .ph-pad [data-b].on { fill: #3f8cff; stroke: #cfe4ff; }
+  .ph-line { fill: none; stroke: #33466b; stroke-width: 1.5; }
+  .ph-key { fill: #fff; font-size: 18px; font-weight: 700; } .ph-act { fill: #b9c8e4; font-size: 16px; } .ph-list { fill: #7fa8dd; font-size: 14px; }
+  [data-label].on .ph-key, [data-label].on .ph-act { fill: #7fc0ff; }`;
+
+// over：画面ごとに違う説明（ボタンの id → 文）
+export function padHelpSvg(over = {}) {
+  const labels = BINDINGS.map((b0) => {
+    const b = over[b0.id] ? { ...b0, model: over[b0.id] } : b0;
     const [bx, by] = b.box, left = bx < 600;
     const edge = left ? bx + W : bx - 12;
     const line = `<polyline class="ph-line" points="${edge},${by - 5} ${b.elbow ?? (left ? edge + 20 : edge - 8)},${by - 5} ${b.at.join(",")}"/>`;
@@ -42,7 +54,8 @@ export function padHelpSvg() {
   }).join("");
   const key = (id, x, y, sym) => `<g data-b="${id}"><circle cx="${x}" cy="${y}" r="15"/><text x="${x}" y="${y + 6}" class="ph-sym">${sym}</text></g>`;
   const arrow = (id, d) => `<path data-b="${id}" d="${d}"/>`;
-  return `<svg viewBox="0 0 1200 640" role="img" aria-label="コントローラーのボタンと操作">
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="ph-svg" viewBox="0 0 1200 640" role="img" aria-label="コントローラーのボタンと操作">
+  <style>${CSS}</style>
   <g class="ph-pad">
     <rect data-b="l2" x="425" y="134" width="70" height="28" rx="10"/><rect data-b="r2" x="705" y="134" width="70" height="28" rx="10"/>
     <rect data-b="l1" x="420" y="168" width="80" height="16" rx="7"/><rect data-b="r1" x="700" y="168" width="80" height="16" rx="7"/>
@@ -66,7 +79,7 @@ export function padHelpSvg() {
 const LABEL_OF = { up: "dpad", down: "dpad", left: "dpad", right: "dpad" };
 
 export class PadHelp {
-  constructor(el) { this.el = el; el.innerHTML = padHelpSvg(); }
+  constructor(el, over) { this.el = el; el.innerHTML = padHelpSvg(over); }
   update(s) {
     const on = new Set(Object.entries(BTN).filter(([, i]) => s?.held[i]).map(([k]) => k));
     if (s?.l2 > 0.05) on.add("l2");

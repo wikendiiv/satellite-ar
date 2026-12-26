@@ -13,6 +13,7 @@ export async function loadIssModel(url = MODEL_URL, { merge = false } = {}) {
   const scene = gltf.scene;
   let triangles = 0;
   scene.traverse((o) => { if (o.isMesh) triangles += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+  fixCutouts(scene);
   const joints = {}, missing = [];
   for (const [key, m] of Object.entries(MODEL_JOINTS)) {
     const obj = scene.getObjectByName(m.node);
@@ -29,6 +30,19 @@ export async function loadIssModel(url = MODEL_URL, { merge = false } = {}) {
   // 分解表示で、glTF のノードと、そのノードの形を描く中身とを見分けるのに使う
   const isNode = (o) => gltf.parser.associations.get(o)?.nodes !== undefined;
   return { scene, joints, missing, triangles, setJoint, merged, isNode };
+}
+
+// 骨組みなど多くの材質が「半透明」になっているが、絵はほぼ「透明か不透明か」のどちらか。
+// そのままだと奥行きが書かれず、描く順番で柱や覆いが消えて見え、裏と表で 2 回ずつ描かれて重い。型抜きに変える。
+function fixCutouts(root) {
+  root.traverse((o) => {
+    const m = o.material;
+    if (!o.isMesh || !m.transparent || m.opacity < 1) return;
+    m.transparent = false;
+    m.depthWrite = true;
+    m.alphaTest = 0.5;
+    m.alphaToCoverage = true;
+  });
 }
 
 // 一緒に動く部品（同じ関節の下）で、材質が同じものを 1 つにまとめる。

@@ -47,8 +47,9 @@ cp local-config.example.js local-config.js   # 空モードで使う場所（git
 npm run serve            # → http://127.0.0.1:8000/telemetry.html（ISS テレメトリ）
                          #   http://127.0.0.1:8000/model.html（ISS モデルと関節）
                          #   http://127.0.0.1:8000/iss.html（テレメトリ連動の ISS）
-                         #   http://127.0.0.1:8000/ar.html（グラス用。左右の目を横に並べて描く）
+                         #   http://127.0.0.1:8000/ar.html（グラス用。分解・カード・コントローラー操作つき。?mode=mono で机でも見られる）
                          #   http://127.0.0.1:8000/sky.html（空モード。ブリッジは --dof 3 で起動）
+                         #   http://127.0.0.1:8000/mock-explode.html（分解と図鑑カードの、机の画面用モック）
 npm test                 # データ層の試験（配信にはつながない）
 ```
 
@@ -67,8 +68,9 @@ node --test model/test/                                                # 変換�
 - [x] 2. テレメトリの確認：ブラウザで ISS のクォータニオンとパネル角を表示（グラス不要）→ [notes/step2-telemetry.md](notes/step2-telemetry.md)（ISS の配信が止まっていたので、実データの確認は戻ってから。止まっている間は近似で動く）
 - [x] 3. モデル：NASA の ISS モデルを関節ごとに分けて glTF に → [notes/step3-model.md](notes/step3-model.md)（NASA の IGOAL 版が分割済みだったので、Blender は使わずスクリプトで直した）
 - [x] 4. 統合：テレメトリ連動の ISS を平面の画面で表示 → [notes/step4-integration.md](notes/step4-integration.md)（BGA と TRRJ の角度の当て方は仮。配信が戻ってから合わせる）
-- [ ] 5. AR 化：ブリッジの姿勢をつなぎ、SBS で立体視
-- [ ] 6. 空モード：北の向きのキャリブレーションと SGP4 による配置
+- [x] 5. AR 化：ブリッジの姿勢をつなぎ、SBS で立体視 → [notes/step5-ar.md](notes/step5-ar.md)
+- [x] 6. 空モード：北の向きのキャリブレーションと SGP4 による配置 → [notes/step6-sky.md](notes/step6-sky.md)
+- [x] 7. 分解できる図鑑：広げて、選んで、カードを読む。ゲームコントローラーで操作 → [notes/hand-mock.md](notes/hand-mock.md)、[notes/explode-ar.md](notes/explode-ar.md)
 
 ## ライセンス
 

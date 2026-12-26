@@ -43,14 +43,24 @@ python3 -m http.server 8000 -b 127.0.0.1 -d ../web   # → http://127.0.0.1:8000
 ```sh
 cd web && npm install    # 初回だけ（Lightstreamer のクライアント）
 npm run serve            # → http://127.0.0.1:8000/telemetry.html（ISS テレメトリ）
+                         #   http://127.0.0.1:8000/model.html（ISS モデルと関節）
 npm test                 # データ層の試験（配信にはつながない）
+```
+
+## モデルの用意（model/）
+
+元のモデル（96 MB）はリポジトリに入れていない。取り方は [notes/step3-model.md](notes/step3-model.md)。
+
+```sh
+node model/fix-glb.mjs model/source/iss-igoal.glb model/dist/iss.glb   # 鏡像と重複を直す（web/model から見える）
+node --test model/test/                                                # 変換の試験
 ```
 
 ## 進め方
 
 - [x] 1. SDK の検証：ブリッジの雛形、姿勢ログでブレとズレを計測（グラスのみ）→ 手順と結果は [notes/step1-measurement.md](notes/step1-measurement.md)
 - [x] 2. テレメトリの確認：ブラウザで ISS のクォータニオンとパネル角を表示（グラス不要）→ [notes/step2-telemetry.md](notes/step2-telemetry.md)（ISS の配信が止まっていたので、実データの確認は戻ってから。止まっている間は近似で動く）
-- [ ] 3. モデル：NASA の ISS モデルを関節ごとに分けて glTF に
+- [x] 3. モデル：NASA の ISS モデルを関節ごとに分けて glTF に → [notes/step3-model.md](notes/step3-model.md)（NASA の IGOAL 版が分割済みだったので、Blender は使わずスクリプトで直した）
 - [ ] 4. 統合：テレメトリ連動の ISS を平面の画面で表示
 - [ ] 5. AR 化：ブリッジの姿勢をつなぎ、SBS で立体視
 - [ ] 6. 空モード：北の向きのキャリブレーションと SGP4 による配置

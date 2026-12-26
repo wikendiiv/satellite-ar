@@ -7,3 +7,6 @@ target/
 # VITURE SDK はライセンス上公開できない（2.1.6）ので入れない
 bridge/vendor/
 bridge/logs/
+
+# NASA の元モデル（96 MB）は入れない。取り直せるように出どころは notes/step3-model.md に書く
+model/source/

@@ -7,6 +7,7 @@
     "test": "node --test test/"
   },
   "dependencies": {
-    "lightstreamer-client-web": "9.2.3"
+    "lightstreamer-client-web": "9.2.3",
+    "three": "0.188.0"
   }
 }

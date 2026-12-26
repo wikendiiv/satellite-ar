@@ -10,3 +10,6 @@ bridge/logs/
 
 # NASA の元モデル（96 MB）は入れない。取り直せるように出どころは notes/step3-model.md に書く
 model/source/
+
+# VITURE SDK の使い方のメモ。SDK の宣言や定数を含むので、手元だけに置く
+notes/viture-sdk.md

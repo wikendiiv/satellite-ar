@@ -7,6 +7,7 @@
     "test": "node --test test/"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.5.0",
     "lightstreamer-client-web": "9.2.3",
     "satellite.js": "7.2.0",
     "three": "0.188.0"

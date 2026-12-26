@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { splitBodies, buildTree, items } from "../src/explode/hierarchy.js";
-import { partLabel, cardFor } from "../src/explode/catalog.js";
+import { partLabel, cardFor, CATALOG } from "../src/explode/catalog.js";
 import { spreadRadial } from "../src/explode/layouts.js";
 
 const node = (name, mesh = false) => Object.assign(mesh ? new THREE.Mesh() : new THREE.Group(), { name });
@@ -55,4 +55,19 @@ test("広げると外へ離れ、本体は動かない", () => {
   const [a, b] = spreadRadial(P, kids);
   assert.ok(a.t.x > 5 && Math.abs(a.t.y) < 1e-9);
   assert.ok(b.t.length() < 1e-9);
+});
+
+test("カードは、出典と必要な項目がそろっている", () => {
+  for (const [name, c] of Object.entries(CATALOG)) {
+    for (const k of ["ja", "en", "role", "why", "how"]) assert.ok(c[k]?.length > 1, `${name}.${k}`);
+    assert.ok(c.sources?.length && c.sources.every((u) => u.startsWith("https://")), `${name}.sources`);
+    assert.ok(c.year === null || (c.year >= 1998 && c.year <= 2026), `${name}.year`);
+  }
+});
+
+test("本体と細部は、親と同じ説明を使い、名前だけ分ける", () => {
+  const parent = { name: "Node1", kind: "group", parent: { name: "Scene" } };
+  const body = cardFor({ name: "Node1__body", kind: "body", parent });
+  assert.equal(body.label, "本体");
+  assert.equal(body.role, CATALOG.Node1.role);
 });

@@ -64,3 +64,10 @@ node --test model/test/                                                # 変換�
 - [ ] 4. 統合：テレメトリ連動の ISS を平面の画面で表示
 - [ ] 5. AR 化：ブリッジの姿勢をつなぎ、SBS で立体視
 - [ ] 6. 空モード：北の向きのキャリブレーションと SGP4 による配置
+
+## ライセンス
+
+このリポジトリのコードは MIT（[LICENSE](LICENSE)）。次のものは入っておらず、それぞれの条件に従う。
+
+- VITURE Glasses SDK：VITURE のライセンスにより公開できない。各自で入手して `bridge/vendor/` に置く（[notes/viture-sdk.md](notes/viture-sdk.md)）。
+- NASA の ISS モデル：NASA 3D Resources から各自で取る（[notes/step3-model.md](notes/step3-model.md)）。NASA のロゴの使い方は NASA の利用指針に従う。

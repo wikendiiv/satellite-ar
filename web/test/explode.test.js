@@ -71,3 +71,17 @@ test("本体と細部は、親と同じ説明を使い、名前だけ分ける",
   assert.equal(body.label, "本体");
   assert.equal(body.role, CATALOG.Node1.role);
 });
+
+test("機能のまとまりは、45 個のモジュールをもれも重なりもなく分ける", async () => {
+  const { GROUPS, buildGroups } = await import("../src/explode/groups.js");
+  const names = GROUPS.flatMap((g) => g.names);
+  assert.equal(names.length, 45);
+  assert.equal(new Set(names).size, 45);
+  for (const n of names) assert.ok(CATALOG[n], n);
+  for (const g of GROUPS) assert.ok(g.role && g.how && g.en, g.id);
+  // 分け方にない部品が増えても、リストから消えない
+  const tree = { children: [...names, "New_Module"].map((name) => ({ name, meshes: [] })) };
+  const out = buildGroups(tree);
+  assert.deepEqual(out.at(-1).children.map((c) => c.name), ["New_Module"]);
+  assert.ok(tree.children.every((c) => c.group));
+});

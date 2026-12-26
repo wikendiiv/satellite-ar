@@ -7,10 +7,11 @@ import * as L from "./explode/layouts.js";
 import { HandTracker } from "./hand/tracker.js";
 import { Pad, BTN, Repeater } from "./input/gamepad.js";
 import { PadHelp } from "./input/pad-help.js";
+import { buildGroups } from "./explode/groups.js";
 
 const $ = (id) => document.getElementById(id);
 const DESC = {
-  A: "広げると、中心から外へ同じ隙間で離れる。選ぶと、その親がすべて広がり、配置はそのままで選んだものに寄って見る。",
+  A: "広げると、中心から外へ同じ隙間で離れる。リストは機能ごと。まとまりを選ぶと、その機能の部品だけが明るく残る。",
   C: "A と同じ動きに、歴史を足した案。広げると新しいものから離れ、結合すると打ち上げ順に年号つきで戻る。▶ で 1998 年から組み立て直す。",
 };
 
@@ -78,10 +79,16 @@ for (const it of items(tree)) {
   itemByObj.set(it.obj, it);
 }
 S.path = [tree];
+const groups = buildGroups(tree);
 status(`読み込み ${((performance.now() - t0) / 1000).toFixed(1)} 秒 ／ モジュール ${tree.children.length} 個、選べる単位 ${all.length} 個`);
 
 const focus = () => S.path[S.path.length - 1];
 const yearOf = (it) => it.card.year ?? 1998;
+const isFunc = (it) => it?.kind === "func";
+// リストの上での親。案A は機能のまとまりを間にはさむ（案C は打ち上げ順なので、はさまない）
+const up = (it) => (S.variant === "A" && it.group ? it.group : it.parent);
+// 広げる・閉じるの相手。まとまりには自分の広げ方がないので、ISS 全体を開け閉めする
+const openTarget = () => (isFunc(focus()) ? tree : focus());
 
 function setTgt(it, t, f, delayMs = 0) {
   if (delayMs > 0) { it.pending = { t, f, at: performance.now() + delayMs }; return; }
@@ -96,7 +103,7 @@ function relayout({ stagger } = {}) {
   const F = focus();
   // 選んでも、ほかは並べ直さずその場のまま寄って見る（全体の中の位置がわかるように）
   for (const P of S.path) {
-    if (!S.open.has(P) || !P.children.length) continue;
+    if (isFunc(P) || !S.open.has(P) || !P.children.length) continue;
     const out = L.spreadRadial(P, P.children);
     P.children.forEach((kid, i) => want.set(kid, out[i]));
   }
@@ -115,9 +122,17 @@ function relayout({ stagger } = {}) {
   }
   for (const it of all) { const w = want.get(it); setTgt(it, w.t, w.f, stagger ? stagger(it) : 0); }
   // 注目が広げた先にあるときは、親たちの動きを重ねた今の位置と大きさへ寄る
+  if (isFunc(F)) {
+    // まとまりは離れた部品の集まりなので、今の置き場所を全部囲む大きさに合わせる
+    const b = new THREE.Box3();
+    for (const kid of F.children) { const { t } = want.get(kid); b.expandByPoint(tmp.copy(t).addScalar(kid.r * 0.6)); b.expandByPoint(tmp.copy(t).addScalar(-kid.r * 0.6)); }
+    F.c = b.getCenter(new THREE.Vector3());
+    // 箱の対角線は中身よりかなり大きいので、その分寄る
+    F.r = b.getSize(tmp).length() / 2 * 0.65;
+  }
   const p = F.c.clone();
   let sc = 1;
-  for (let x = F; x && x !== tree; x = x.parent) { const w = want.get(x); p.sub(x.c).multiplyScalar(w.f).add(w.t); sc *= w.f; }
+  for (let x = isFunc(F) ? null : F; x && x !== tree; x = x.parent) { const w = want.get(x); p.sub(x.c).multiplyScalar(w.f).add(w.t); sc *= w.f; }
   stageTgt.c.copy(p);
   // 注目の半径を、画面の縦の半分の 6 割ほどにする
   stageTgt.s = (VIEW * S.userS) / (F.r * sc);
@@ -131,7 +146,8 @@ function updateTints() {
   for (const it of all) for (const m of it.meshes) {
     const b = m.userData.base, mat = m.material;
     mat.color.copy(b.color);
-    if (F !== tree && !lit.has(m)) mat.color.multiplyScalar(0.55);
+    // まとまりは散らばっているので、どれが仲間かわかるように、ほかをもっと暗くする
+    if (F !== tree && !lit.has(m)) mat.color.multiplyScalar(isFunc(F) ? 0.22 : 0.55);
     if (mat.emissive) {
       mat.emissive.copy(b.emissive);
       if (hov?.has(m)) mat.emissive.setRGB(0.12, 0.25, 0.5);
@@ -144,16 +160,17 @@ function select(it) {
   if (!it || S.hist) return;
   // リストからは、今の注目と関係のない深いところも選べるので、根からの道筋を作り直す
   const chain = [];
-  for (let x = it; x; x = x.parent) chain.unshift(x);
+  for (let x = it; x; x = up(x)) chain.unshift(x);
   S.path = chain;
   // どの段で選んでも、親はすべて広げる：選んだものの周りが、配置を保ったまま離れて見えるように
-  for (const x of chain.slice(0, -1)) S.open.add(x);
+  // まとまりを選んだだけなら、広げ具合は変えない（組み上がった姿の中での場所も見られるように）
+  if (!isFunc(it)) for (const x of chain.slice(0, -1)) if (!isFunc(x)) S.open.add(x);
   relayout();
 }
 function spread() {
-  const F = focus();
+  const F = openTarget();
   if (S.hist || !F.children.length) return;
-  if (S.open.has(F)) return join();
+  if (S.open.has(F)) { if (F === focus()) return join(); S.open.delete(F); return relayout(); }
   S.open.add(F);
   // 案C：新しく付いたものから順に離す
   const rank = new Map([...F.children].sort((a, b) => yearOf(b) - yearOf(a)).map((k, i) => [k, i]));
@@ -323,7 +340,17 @@ $("bHist").onclick = () => playHistory(true);
 $("bReset").onclick = () => { S.userQ.copy(HOME); S.userS = 1; relayout(); };
 $("bCard").onclick = () => { S.card = !S.card; updateCard(); updateUi(); };
 for (const b of document.querySelectorAll("#tabs button")) b.onclick = () => setVariant(b.dataset.v);
-function setVariant(v) { if (S.hist) return; S.variant = v; relayout(); }
+function setVariant(v) {
+  if (S.hist || v === S.variant) return;
+  const F = focus();
+  S.variant = v;
+  // リストの並びが変わるので作り直し、見ていたものへの道筋も引き直す
+  buildList();
+  S.path = [];
+  for (let x = isFunc(F) ? tree : F; x; x = up(x)) S.path.unshift(x);
+  if (P.mode === "list") listGo(isFunc(P.listIt) ? tree : P.listIt);
+  relayout();
+}
 
 
 // ---- 手で操作 ----
@@ -357,7 +384,7 @@ function onHand(f) {
   const g = f.gesture, entered = g !== H.prev;
   H.prev = g;
 
-  if (entered && g === "open" && !S.open.has(focus())) spread();
+  if (entered && g === "open" && !S.open.has(openTarget())) spread();
   if (entered && g === "fist") join();
 
   if (g === "pinch" && !H.pinching) { H.pinching = true; grabAt(H.x, H.y, 0); }
@@ -425,7 +452,7 @@ function setMode(mode) {
   $("hint").textContent = HINT_PAD[mode];
   if (mode === "list") listGo(S.hover ?? focus());
   else {
-    const at = P.listIt && P.listIt !== tree ? screenOf(P.listIt) : null;
+    const at = P.listIt && P.listIt !== tree && !isFunc(P.listIt) ? screenOf(P.listIt) : null;
     if (at?.front) { P.x = clamp(at.x, innerWidth); P.y = clamp(at.y, innerHeight); }
     P.listIt?.row.classList.remove("pick");
     P.listIt = null;
@@ -435,7 +462,7 @@ const clamp = (v, max) => Math.min(Math.max(v, 0), max);
 
 function listGo(it) {
   P.listIt?.row.classList.remove("pick");
-  for (let x = it.parent; x; x = x.parent) setExpanded(x, true);
+  for (let x = up(it); x; x = up(x)) setExpanded(x, true);
   P.listIt = it;
   it.row.classList.add("pick");
   it.row.scrollIntoView({ block: "nearest" });
@@ -453,7 +480,7 @@ function listStep(s, now) {
   const d = P.repeat.update(y, now);
   if (d) listMove(d);
   if (D[BTN.right] && it.kidsEl) { if (it.kidsEl.hidden) setExpanded(it, true); else listMove(1); }
-  if (D[BTN.left]) { if (it.kidsEl && !it.kidsEl.hidden && it !== tree) setExpanded(it, false); else if (it.parent) listGo(it.parent); }
+  if (D[BTN.left]) { if (it.kidsEl && !it.kidsEl.hidden && it !== tree) setExpanded(it, false); else if (up(it)) listGo(up(it)); }
   if (D[BTN.cross]) { if (P.listIt === tree) joinToRoot(); else select(P.listIt); listGo(P.listIt); }
 }
 // 引き抜けるのは、今見えている段のものだけ（注目しているものや、その親は引かない）
@@ -471,7 +498,7 @@ function screenOf(it) {
 // 押した向きにある一番近いものへ。真横にずれたものほど遠いとみなす
 function padJump(dx, dy) {
   const F = focus();
-  const cands = (S.open.has(F) || !F.parent ? F.children : F.parent.children).filter((it) => it.obj.visible && it !== S.hover);
+  const cands = (isFunc(F) || S.open.has(F) || !F.parent ? F.children : F.parent.children).filter((it) => it.obj.visible && it !== S.hover);
   let best = null, bestCost = Infinity;
   for (const it of cands) {
     const p = screenOf(it);
@@ -553,7 +580,7 @@ function updateUi() {
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("on", b.dataset.v === S.variant);
   $("desc").textContent = DESC[S.variant];
   $("bHist").style.display = S.variant === "C" ? "" : "none";
-  $("bSpread").classList.toggle("on", S.open.has(focus()));
+  $("bSpread").classList.toggle("on", S.open.has(openTarget()));
   $("bCard").classList.toggle("on", S.card);
   const crumb = $("crumb");
   crumb.replaceChildren(...S.path.flatMap((it, i) => {
@@ -592,6 +619,7 @@ function cardHtml(it) {
     `<div class="meta">${tags.map((t) => `<b>${esc(t)}</b>`).join("")}</div>` +
     (c.of ? `<div class="of">${esc(c.of)} に付いている部品</div>` : "") +
     sec("役割", c.role) + sec("なぜ必要か", c.why) + sec("仕組み", c.how) + specs +
+    (c.note ? `<div class="note">${esc(c.note)}</div>` : "") +
     (c.guess ? `<div class="note">モデルの部品名がこの装置を指すことは、名前・形・位置からの推定です</div>` : "") +
     `<div class="note">${hosts.length ? `出典：${esc(hosts.join("、"))}` : c.known ? "未検証" : "説明はまだありません（名前はモデルの部品名から）"}</div>`;
 }
@@ -606,7 +634,7 @@ const short = (it) => (it === tree ? "ISS" : it.card.label);
 function buildList() {
   const make = (it, depth) => {
     const row = document.createElement("div");
-    row.className = "row";
+    row.className = isFunc(it) ? "row func" : "row";
     row.style.paddingLeft = `${4 + depth * 14}px`;
     const caret = document.createElement("span");
     caret.className = "caret";
@@ -615,7 +643,7 @@ function buildList() {
     label.className = "label";
     label.textContent = short(it);
     row.append(caret, label);
-    if (it.card.year && depth === 1) row.append(Object.assign(document.createElement("span"), { className: "yr", textContent: it.card.year }));
+    if (it.card.year && it.parent === tree) row.append(Object.assign(document.createElement("span"), { className: "yr", textContent: it.card.year }));
     if (it.children.length) row.append(Object.assign(document.createElement("span"), { className: "cnt", textContent: it.children.length }));
     it.row = row;
     itemByRow.set(row, it);
@@ -627,8 +655,8 @@ function buildList() {
       const kids = document.createElement("div");
       kids.className = "kids";
       kids.hidden = depth > 0;
-      // 一番上は打ち上げ順（案C と同じ並び）、その下は名前順
-      const order = [...it.children].sort(depth === 0 ? (a, b) => yearOf(a) - yearOf(b) || short(a).localeCompare(short(b), "ja") : (a, b) => short(a).localeCompare(short(b), "ja"));
+      // モジュールは打ち上げ順、その下の部品は名前順
+      const order = it === tree && S.variant === "A" ? groups : [...it.children].sort(it === tree || isFunc(it) ? (a, b) => yearOf(a) - yearOf(b) || short(a).localeCompare(short(b), "ja") : (a, b) => short(a).localeCompare(short(b), "ja"));
       for (const c of order) kids.append(...make(c, depth + 1));
       it.kidsEl = kids;
       caret.addEventListener("click", (e) => { e.stopPropagation(); setExpanded(it, kids.hidden); });
@@ -715,4 +743,4 @@ function settle() {
   }
   stageCur.c.copy(stageTgt.c); stageCur.s = stageTgt.s;
 }
-window.__mock = { settle, S, H, P,  tree, all, select, spread, join, joinAll, playHistory, setVariant, fps: 0, renderer };
+window.__mock = { settle, S, H, P, tree, all, groups, select, spread, join, joinAll, playHistory, setVariant, fps: 0, renderer };

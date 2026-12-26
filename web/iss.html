@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ISS（テレメトリ連動）</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #000; color: #ddd; font: 13px/1.45 ui-monospace, Menlo, monospace; overflow: hidden; }
+  canvas { display: block; }
+  #panel { position: fixed; top: 8px; left: 8px; background: #111c; padding: 8px 10px; border-radius: 4px; max-height: calc(100vh - 32px); overflow: auto; }
+  #panel h1 { font-size: 14px; margin: 0 0 6px; }
+  #panel h2 { font-size: 13px; margin: 10px 0 4px; color: #aaa; font-weight: normal; }
+  dl { display: grid; grid-template-columns: 7em 1fr; margin: 0; }
+  dt { color: #888; } dd { margin: 0; }
+  table { border-collapse: collapse; }
+  th, td { padding: 1px 10px 1px 0; text-align: right; white-space: nowrap; }
+  th { color: #888; font-weight: normal; }
+  th:first-child, td:first-child { text-align: left; }
+  .ok { color: #6c6; } .warn { color: #e93; } .bad { color: #e55; } .dim { color: #888; }
+  #tune label { display: inline-block; margin-right: 10px; }
+  #tune input { width: 4.5em; }
+  .axis { position: fixed; font-weight: bold; pointer-events: none; transform: translate(-50%, -50%); }
+  #errors { color: #e55; white-space: pre-wrap; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./node_modules/three/build/three.module.js",
+  "three/addons/": "./node_modules/three/examples/jsm/",
+  "lightstreamer-client-web": "./node_modules/lightstreamer-client-web/lightstreamer-core.esm.js"
+} }
+</script>
+</head>
+<body>
+<div id="panel">
+  <h1>ISS（テレメトリ連動）</h1>
+  <div id="status" class="dim">モデルを読み込み中…</div>
+  <dl>
+    <dt>使う値</dt><dd id="source">-</dd>
+    <dt>信号</dt><dd id="signal">-</dd>
+    <dt>姿勢</dt><dd id="att">-</dd>
+    <dt>早送り</dt><dd><select id="speed"><option value="1">1 倍</option><option value="10">10 倍</option><option value="60">60 倍</option><option value="300">300 倍</option></select> <span class="dim">（近似のときだけ）</span></dd>
+  </dl>
+  <h2>関節</h2>
+  <table id="joints"></table>
+  <h2>合わせ込み（実データと見比べて直す。今は仮の値）</h2>
+  <div id="tune"></div>
+  <div id="errors"></div>
+</div>
+<script type="module" src="./src/iss-page.js"></script>
+</body>
+</html>

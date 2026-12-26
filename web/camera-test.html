@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>グラスのカメラ確認</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #000; color: #ddd; font: 13px/1.5 ui-monospace, Menlo, monospace; }
+  #info { position: fixed; top: 8px; left: 8px; background: #111c; padding: 8px 10px; border-radius: 4px; white-space: pre; }
+  video { width: 100vw; height: 100vh; object-fit: contain; }
+  button { font: inherit; }
+</style>
+</head>
+<body>
+<video id="v" autoplay muted playsinline></video>
+<div id="info">カメラを開きます…</div>
+<script type="module">
+const info = document.getElementById("info"), v = document.getElementById("v");
+const lines = [];
+const show = (extra = "") => { info.textContent = lines.join("\n") + extra; };
+// 手の認識に使えるかを見るので、出せる一番大きい解像度と、実際に届く間隔を測る
+async function open(width, height, fps) {
+  const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: fps } } });
+  const t = s.getVideoTracks()[0];
+  return { s, t };
+}
+try {
+  const { s, t } = await open(1920, 1080, 60);
+  v.srcObject = s;
+  const st = t.getSettings(), cap = t.getCapabilities?.() ?? {};
+  lines.push(`名前: ${t.label}`, `今の設定: ${st.width}×${st.height} @ ${st.frameRate?.toFixed?.(1)} fps`,
+    `出せる幅: ${cap.width?.min}〜${cap.width?.max}、高さ: ${cap.height?.min}〜${cap.height?.max}、fps: ${cap.frameRate?.min}〜${cap.frameRate?.max}`);
+  show();
+  // 実際に新しい映像が届いた間隔（requestVideoFrameCallback は新しいコマごとに呼ばれる）
+  const gaps = []; let last = 0;
+  const tick = (now, meta) => {
+    if (last) gaps.push(now - last);
+    last = now;
+    if (gaps.length >= 60) {
+      gaps.sort((a, b) => a - b);
+      const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+      show(`\n届く間隔: 平均 ${mean.toFixed(1)} ms（${(1000 / mean).toFixed(1)} fps）、中央 ${gaps[30].toFixed(1)} ms、最大 ${gaps.at(-1).toFixed(1)} ms`);
+      window.__cam = { label: t.label, settings: st, caps: cap, meanMs: mean, maxMs: gaps.at(-1) };
+      gaps.length = 0;
+    }
+    v.requestVideoFrameCallback(tick);
+  };
+  v.requestVideoFrameCallback(tick);
+} catch (e) {
+  lines.push(`開けませんでした: ${e.name} ${e.message}`);
+  show();
+  window.__cam = { error: `${e.name} ${e.message}` };
+}
+</script>
+</body>
+</html>

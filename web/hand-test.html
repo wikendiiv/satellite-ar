@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>手の認識の確認</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #000; color: #ddd; font: 14px/1.5 ui-monospace, Menlo, monospace; overflow: hidden; }
+  #wrap { position: relative; width: 100vw; height: 100vh; }
+  video, canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  video { opacity: 0.55; }
+  #info { position: fixed; top: 8px; left: 8px; background: #111d; padding: 8px 12px; border-radius: 6px; white-space: pre; }
+  #btns { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; }
+  #btns button { font: 18px sans-serif; padding: 10px 24px; border-radius: 8px; background: #2f5fb0; color: #fff; border: 0; cursor: pointer; }
+  #fingers { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); font-size: 22px; text-shadow: 0 0 8px #000; white-space: pre; text-align: center; }
+  #big { position: fixed; top: 8px; right: 16px; font-size: 48px; font-weight: 700; text-shadow: 0 0 10px #000; }
+</style>
+</head>
+<body>
+<div id="wrap"><video id="v" autoplay muted playsinline></video><canvas id="c"></canvas></div>
+<div id="info">準備中…</div>
+<div id="big"></div>
+<div id="btns"><button id="start">採点を始める（S）</button><button id="startPoint">指さしだけ採点（P）</button></div>
+<div id="fingers"></div>
+<script type="module" src="./src/hand-test-page.js"></script>
+</body>
+</html>
